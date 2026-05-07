@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SensorLog — Registro de Sensores</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+    :root {
+      --bg: #0a0e1a;
+      --surface: #111827;
+      --surface2: #1a2235;
+      --border: rgba(255,255,255,0.08);
+      --accent: #00e5a0;
+      --accent2: #6c63ff;
+      --accent3: #ff6584;
+      --text: #e8eaf0;
+      --muted: #6b7280;
+      --card-radius: 16px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ---- GRID BG ---- */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    header {
+      padding: 1.5rem 1.25rem 1rem;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      position: sticky; top: 0;
+      background: rgba(10,14,26,0.85);
+      z-index: 10;
+    }
+
+    .logo {
+      font-family: 'Space Mono', monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.5px;
+    }
+    .logo span { color: var(--text); opacity: 0.5; }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    main { padding: 1.25rem; max-width: 480px; margin: 0 auto; }
+
+    /* ---- CONFIG PANEL ---- */
+    .config-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--card-radius);
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .config-card h2 {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--accent);
+      font-family: 'Space Mono', monospace;
+      margin-bottom: 1rem;
+    }
+    .field-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field-row label { font-size: 0.78rem; color: var(--muted); font-weight: 500; }
+    .field-row input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .field-row input:focus { border-color: var(--accent); }
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+      letter-spacing: 0.3px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #0a0e1a;
+    }
+    .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--accent3);
+      border: 1px solid var(--accent3);
+      margin-top: 8px;
+    }
+    .btn-secondary:hover { background: rgba(255,101,132,0.08); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+    /* ---- SENSOR CARDS ---- */
+    .sensors-grid { display: flex; flex-direction: column; gap: 12px; margin-bottom: 1rem; }
+
+    .sensor-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--card-radius);
+      padding: 1.1rem 1.25rem;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+    .sensor-card.active { border-color: rgba(0,229,160,0.3); }
+    .sensor-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .sensor-card.active::before { opacity: 1; }
+
+    .sensor-header {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+    }
+    .sensor-icon {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+    .icon-geo { background: rgba(0,229,160,0.12); }
+    .icon-motion { background: rgba(108,99,255,0.12); }
+    .icon-light { background: rgba(255,200,0,0.12); }
+
+    .sensor-title { font-weight: 600; font-size: 0.9rem; }
+    .sensor-subtitle { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+    .sensor-badge {
+      margin-left: auto;
+      font-size: 0.65rem;
+      font-family: 'Space Mono', monospace;
+      padding: 3px 8px;
+      border-radius: 20px;
+      background: var(--surface2);
+      color: var(--muted);
+    }
+    .sensor-badge.on { background: rgba(0,229,160,0.15); color: var(--accent); }
+
+    .data-row {
+      display: flex; justify-content: space-between;
+      font-size: 0.78rem; padding: 4px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .data-row:last-child { border-bottom: none; }
+    .data-label { color: var(--muted); }
+    .data-val {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--accent);
+    }
+    .data-val.purple { color: var(--accent2); }
+    .data-val.pink { color: var(--accent3); }
+
+    /* ---- LOG PANEL ---- */
+    .log-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--card-radius);
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .log-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 1rem;
+    }
+    .log-header h2 {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--accent2);
+      font-family: 'Space Mono', monospace;
+    }
+    .log-count {
+      font-size: 0.7rem;
+      font-family: 'Space Mono', monospace;
+      background: rgba(108,99,255,0.15);
+      color: var(--accent2);
+      padding: 3px 8px;
+      border-radius: 20px;
+    }
+
+    .log-list { max-height: 220px; overflow-y: auto; }
+    .log-item {
+      display: flex; gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      font-size: 0.73rem;
+      animation: slideIn 0.3s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to { opacity: 1; transform: none; }
+    }
+    .log-time {
+      font-family: 'Space Mono', monospace;
+      color: var(--muted);
+      flex-shrink: 0;
+      font-size: 0.65rem;
+    }
+    .log-msg { color: var(--text); }
+    .log-ok { color: var(--accent); }
+    .log-err { color: var(--accent3); }
+
+    /* ---- RECORD BUTTON ---- */
+    .record-section { margin-bottom: 1.5rem; }
+
+    .record-btn {
+      width: 100%; padding: 16px;
+      border-radius: 14px;
+      border: 2px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      font-family: 'Space Mono', monospace;
+      font-weight: 700; font-size: 0.9rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      letter-spacing: 1px;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+    .record-btn.recording {
+      background: rgba(0,229,160,0.1);
+      border-color: var(--accent);
+      animation: borderPulse 1.5s ease-in-out infinite;
+    }
+    @keyframes borderPulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(0,229,160,0.3); }
+      50% { box-shadow: 0 0 0 8px rgba(0,229,160,0); }
+    }
+    .record-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent);
+    }
+    .record-btn.recording .record-dot {
+      animation: blink 1s steps(1) infinite;
+    }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+    /* ---- TOAST ---- */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 30px;
+      padding: 10px 20px;
+      font-size: 0.8rem;
+      color: var(--text);
+      z-index: 100;
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+    }
+    .toast.show { display: block; animation: toastIn 0.3s ease; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+      to { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+
+    /* ---- SCROLLBAR ---- */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">sensor<span>/</span>log</div>
+  <div class="status-dot" id="statusDot"></div>
+</header>
+
+<main>
+
+  <!-- CONFIG -->
+  <div class="config-card">
+    <h2>⚙ Conexión Supabase</h2>
+    <div class="field-row">
+      <label>SUPABASE URL</label>
+      <input type="text" id="supaUrl" placeholder="https://xxxx.supabase.co" />
+    </div>
+    <div class="field-row">
+      <label>ANON KEY</label>
+      <input type="password" id="supaKey" placeholder="eyJhbGciO..." />
+    </div>
+    <button class="btn btn-primary" id="connectBtn" onclick="conectarSupabase()">Conectar</button>
+  </div>
+
+  <!-- SENSORES -->
+  <div class="sensors-grid">
+
+    <!-- GPS -->
+    <div class="sensor-card" id="card-geo">
+      <div class="sensor-header">
+        <div class="sensor-icon icon-geo">📍</div>
+        <div>
+          <div class="sensor-title">GPS / Geolocalización</div>
+          <div class="sensor-subtitle">Latitud · Longitud · Altitud</div>
+        </div>
+        <span class="sensor-badge" id="badge-geo">INACTIVO</span>
+      </div>
+      <div id="geo-data">
+        <div class="data-row"><span class="data-label">Latitud</span><span class="data-val" id="geo-lat">—</span></div>
+        <div class="data-row"><span class="data-label">Longitud</span><span class="data-val" id="geo-lon">—</span></div>
+        <div class="data-row"><span class="data-label">Altitud (m)</span><span class="data-val" id="geo-alt">—</span></div>
+        <div class="data-row"><span class="data-label">Precisión (m)</span><span class="data-val" id="geo-acc">—</span></div>
+      </div>
+    </div>
+
+    <!-- ACELERÓMETRO -->
+    <div class="sensor-card" id="card-motion">
+      <div class="sensor-header">
+        <div class="sensor-icon icon-motion">📐</div>
+        <div>
+          <div class="sensor-title">Acelerómetro / Giroscopio</div>
+          <div class="sensor-subtitle">Movimiento en X · Y · Z</div>
+        </div>
+        <span class="sensor-badge" id="badge-motion">INACTIVO</span>
+      </div>
+      <div id="motion-data">
+        <div class="data-row"><span class="data-label">Accel X (m/s²)</span><span class="data-val purple" id="acc-x">—</span></div>
+        <div class="data-row"><span class="data-label">Accel Y (m/s²)</span><span class="data-val purple" id="acc-y">—</span></div>
+        <div class="data-row"><span class="data-label">Accel Z (m/s²)</span><span class="data-val purple" id="acc-z">—</span></div>
+        <div class="data-row"><span class="data-label">Giro Alpha (°)</span><span class="data-val purple" id="gyr-a">—</span></div>
+        <div class="data-row"><span class="data-label">Giro Beta (°)</span><span class="data-val purple" id="gyr-b">—</span></div>
+        <div class="data-row"><span class="data-label">Giro Gamma (°)</span><span class="data-val purple" id="gyr-g">—</span></div>
+      </div>
+    </div>
+
+    <!-- BATERÍA / LUZ -->
+    <div class="sensor-card" id="card-battery">
+      <div class="sensor-header">
+        <div class="sensor-icon icon-light">🔋</div>
+        <div>
+          <div class="sensor-title">Batería &amp; Conectividad</div>
+          <div class="sensor-subtitle">Nivel · Estado · Red</div>
+        </div>
+        <span class="sensor-badge" id="badge-battery">INACTIVO</span>
+      </div>
+      <div id="battery-data">
+        <div class="data-row"><span class="data-label">Batería %</span><span class="data-val pink" id="bat-level">—</span></div>
+        <div class="data-row"><span class="data-label">Cargando</span><span class="data-val pink" id="bat-charging">—</span></div>
+        <div class="data-row"><span class="data-label">Online</span><span class="data-val pink" id="net-online">—</span></div>
+        <div class="data-row"><span class="data-label">Tipo de red</span><span class="data-val pink" id="net-type">—</span></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- BOTÓN GRABAR -->
+  <div class="record-section">
+    <button class="record-btn" id="recordBtn" onclick="toggleRecord()" disabled>
+      <div class="record-dot"></div>
+      <span id="recordLabel">Iniciar Registro</span>
+    </button>
+  </div>
+
+  <!-- LOG -->
+  <div class="log-card">
+    <div class="log-header">
+      <h2>📡 Log de Eventos</h2>
+      <span class="log-count" id="logCount">0 registros</span>
+    </div>
+    <div class="log-list" id="logList">
+      <div class="log-item">
+        <span class="log-time">--:--:--</span>
+        <span class="log-msg">Esperando configuración de Supabase…</span>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ══════════════════════════════════════════
+  //  ESTADO GLOBAL
+  // ══════════════════════════════════════════
+  let supabaseUrl = '';
+  let supabaseKey = '';
+  let connected = false;
+  let recording = false;
+  let recordInterval = null;
+  let logCount = 0;
+
+  let sensorData = {
+    lat: null, lon: null, alt: null, acc: null,
+    ax: null, ay: null, az: null,
+    alpha: null, beta: null, gamma: null,
+    battery: null, charging: null,
+    online: navigator.onLine,
+    netType: null
+  };
+
+  // ══════════════════════════════════════════
+  //  TOAST
+  // ══════════════════════════════════════════
+  function showToast(msg, duration = 2500) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), duration);
+  }
+
+  // ══════════════════════════════════════════
+  //  LOG
+  // ══════════════════════════════════════════
+  function addLog(msg, type = '') {
+    const list = document.getElementById('logList');
+    const now = new Date();
+    const time = now.toTimeString().slice(0,8);
+    const item = document.createElement('div');
+    item.className = 'log-item';
+    item.innerHTML = `<span class="log-time">${time}</span><span class="log-msg ${type}">${msg}</span>`;
+    list.prepend(item);
+    logCount++;
+    document.getElementById('logCount').textContent = logCount + ' registros';
+    if (list.children.length > 50) list.removeChild(list.lastChild);
+  }
+
+  // ══════════════════════════════════════════
+  //  SUPABASE CONNECT
+  // ══════════════════════════════════════════
+  async function conectarSupabase() {
+    supabaseUrl = document.getElementById('supaUrl').value.trim().replace(/\/$/, '');
+    supabaseKey = document.getElementById('supaKey').value.trim();
+
+    if (!supabaseUrl || !supabaseKey) {
+      showToast('❌ Completa URL y Key de Supabase');
+      return;
+    }
+
+    if (!supabaseUrl.startsWith('https://')) {
+      addLog('❌ La URL debe comenzar con https://', 'log-err');
+      showToast('❌ URL inválida — debe empezar con https://');
+      return;
+    }
+
+    addLog('Conectando a Supabase…');
+    document.getElementById('connectBtn').textContent = 'Conectando…';
+    document.getElementById('connectBtn').disabled = true;
+
+    // Test con health endpoint (no requiere tabla ni RLS)
+    try {
+      const res = await fetch(`${supabaseUrl}/rest/v1/`, {
+        headers: {
+          'apikey': supabaseKey,
+          'Authorization': `Bearer ${supabaseKey}`
+        }
+      });
+
+      // 200 = OK, 400 = proyecto existe pero hay otro error (credenciales parciales)
+      // Cualquier respuesta que NO sea error de red = el proyecto existe
+      addLog('📡 Respuesta Supabase: HTTP ' + res.status);
+
+      if (res.status === 200 || res.status === 400 || res.status === 401) {
+        // Intentar insertar un registro de prueba para validar la tabla
+        const testRes = await fetch(`${supabaseUrl}/rest/v1/sensor_readings`, {
+          method: 'POST',
+          headers: {
+            'apikey': supabaseKey,
+            'Authorization': `Bearer ${supabaseKey}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+          },
+          body: JSON.stringify({ timestamp: new Date().toISOString(), is_online: true })
+        });
+
+        if (testRes.ok || testRes.status === 201) {
+          marcarConectado();
+        } else if (testRes.status === 401) {
+          addLog('❌ Clave incorrecta (401) — revisa el Anon Key', 'log-err');
+          showToast('❌ Anon Key incorrecto');
+          resetBtn();
+        } else if (testRes.status === 404) {
+          addLog('❌ Tabla no encontrada (404) — ejecuta el SQL de creación', 'log-err');
+          showToast('❌ Tabla sensor_readings no existe');
+          resetBtn();
+        } else {
+          const txt = await testRes.text();
+          addLog('❌ Error ' + testRes.status + ': ' + txt.slice(0,80), 'log-err');
+          showToast('❌ Error ' + testRes.status);
+          resetBtn();
+        }
+      } else if (res.status === 404) {
+        addLog('❌ URL incorrecta — proyecto no encontrado (404)', 'log-err');
+        showToast('❌ URL de Supabase incorrecta');
+        resetBtn();
+      } else {
+        addLog('❌ Error HTTP ' + res.status + ' — verifica credenciales', 'log-err');
+        showToast('❌ Error de conexión: ' + res.status);
+        resetBtn();
+      }
+    } catch(e) {
+      addLog('❌ Error de red: ' + e.message + ' — verifica la URL', 'log-err');
+      showToast('❌ No se pudo conectar — revisa la URL');
+      resetBtn();
+    }
+  }
+
+  function marcarConectado() {
+    connected = true;
+    addLog('✅ Conexión exitosa con Supabase', 'log-ok');
+    showToast('✅ Conectado a Supabase');
+    const btn = document.getElementById('connectBtn');
+    btn.textContent = '✓ Conectado';
+    btn.style.background = 'rgba(0,229,160,0.15)';
+    btn.style.color = 'var(--accent)';
+    btn.style.border = '1px solid var(--accent)';
+    btn.disabled = true;
+    document.getElementById('recordBtn').disabled = false;
+    iniciarSensores();
+  }
+
+  function resetBtn() {
+    const btn = document.getElementById('connectBtn');
+    btn.textContent = 'Reintentar';
+    btn.disabled = false;
+  }
+
+  // ══════════════════════════════════════════
+  //  ENVIAR A SUPABASE
+  // ══════════════════════════════════════════
+  async function guardarEnSupabase() {
+    if (!connected) return;
+
+    const payload = {
+      timestamp: new Date().toISOString(),
+      latitude: sensorData.lat,
+      longitude: sensorData.lon,
+      altitude: sensorData.alt,
+      gps_accuracy: sensorData.acc,
+      accel_x: sensorData.ax,
+      accel_y: sensorData.ay,
+      accel_z: sensorData.az,
+      gyro_alpha: sensorData.alpha,
+      gyro_beta: sensorData.beta,
+      gyro_gamma: sensorData.gamma,
+      battery_level: sensorData.battery,
+      is_charging: sensorData.charging,
+      is_online: sensorData.online,
+      network_type: sensorData.netType
+    };
+
+    try {
+      const res = await fetch(`${supabaseUrl}/rest/v1/sensor_readings`, {
+        method: 'POST',
+        headers: {
+          'apikey': supabaseKey,
+          'Authorization': `Bearer ${supabaseKey}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        addLog('💾 Datos guardados en Supabase', 'log-ok');
+      } else {
+        const txt = await res.text();
+        addLog('⚠ Error al guardar: ' + res.status, 'log-err');
+      }
+    } catch(e) {
+      addLog('⚠ Sin conexión: ' + e.message, 'log-err');
+    }
+  }
+
+  // ══════════════════════════════════════════
+  //  SENSOR 1 — GPS
+  // ══════════════════════════════════════════
+  function iniciarGPS() {
+    if (!('geolocation' in navigator)) {
+      addLog('⚠ GPS no disponible en este dispositivo', 'log-err');
+      return;
+    }
+
+    const badge = document.getElementById('badge-geo');
+    const card = document.getElementById('card-geo');
+
+    navigator.geolocation.watchPosition(pos => {
+      sensorData.lat = pos.coords.latitude;
+      sensorData.lon = pos.coords.longitude;
+      sensorData.alt = pos.coords.altitude;
+      sensorData.acc = pos.coords.accuracy;
+
+      document.getElementById('geo-lat').textContent = sensorData.lat.toFixed(6);
+      document.getElementById('geo-lon').textContent = sensorData.lon.toFixed(6);
+      document.getElementById('geo-alt').textContent = sensorData.alt ? sensorData.alt.toFixed(1) : 'N/D';
+      document.getElementById('geo-acc').textContent = sensorData.acc.toFixed(1);
+
+      badge.textContent = 'ACTIVO';
+      badge.className = 'sensor-badge on';
+      card.classList.add('active');
+    }, err => {
+      addLog('⚠ GPS: ' + err.message, 'log-err');
+    }, { enableHighAccuracy: true, maximumAge: 5000 });
+
+    addLog('📍 Sensor GPS iniciado');
+  }
+
+  // ══════════════════════════════════════════
+  //  SENSOR 2 — ACELERÓMETRO / GIROSCOPIO
+  // ══════════════════════════════════════════
+  function iniciarMovimiento() {
+    const badge = document.getElementById('badge-motion');
+    const card = document.getElementById('card-motion');
+
+    // DeviceMotionEvent (acelerómetro)
+    if (window.DeviceMotionEvent) {
+      // iOS 13+ requiere permiso
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        DeviceMotionEvent.requestPermission().then(state => {
+          if (state === 'granted') escucharMovimiento(badge, card);
+        }).catch(e => addLog('⚠ Permiso movimiento denegado', 'log-err'));
+      } else {
+        escucharMovimiento(badge, card);
+      }
+    } else {
+      addLog('⚠ Acelerómetro no disponible', 'log-err');
+    }
+
+    // DeviceOrientationEvent (giroscopio)
+    if (window.DeviceOrientationEvent) {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(state => {
+          if (state === 'granted') escucharOrientacion();
+        }).catch(() => {});
+      } else {
+        escucharOrientacion();
+      }
+    }
+  }
+
+  function escucharMovimiento(badge, card) {
+    window.addEventListener('devicemotion', e => {
+      const a = e.accelerationIncludingGravity;
+      if (!a) return;
+      sensorData.ax = a.x; sensorData.ay = a.y; sensorData.az = a.z;
+      document.getElementById('acc-x').textContent = (a.x||0).toFixed(3);
+      document.getElementById('acc-y').textContent = (a.y||0).toFixed(3);
+      document.getElementById('acc-z').textContent = (a.z||0).toFixed(3);
+      badge.textContent = 'ACTIVO'; badge.className = 'sensor-badge on';
+      card.classList.add('active');
+    });
+    addLog('📐 Acelerómetro iniciado');
+  }
+
+  function escucharOrientacion() {
+    window.addEventListener('deviceorientation', e => {
+      sensorData.alpha = e.alpha; sensorData.beta = e.beta; sensorData.gamma = e.gamma;
+      document.getElementById('gyr-a').textContent = (e.alpha||0).toFixed(1);
+      document.getElementById('gyr-b').textContent = (e.beta||0).toFixed(1);
+      document.getElementById('gyr-g').textContent = (e.gamma||0).toFixed(1);
+    });
+    addLog('🔄 Giroscopio iniciado');
+  }
+
+  // ══════════════════════════════════════════
+  //  SENSOR 3 — BATERÍA & RED
+  // ══════════════════════════════════════════
+  async function iniciarBateria() {
+    const badge = document.getElementById('badge-battery');
+    const card = document.getElementById('card-battery');
+
+    // Batería
+    if ('getBattery' in navigator) {
+      try {
+        const battery = await navigator.getBattery();
+        const updateBat = () => {
+          sensorData.battery = Math.round(battery.level * 100);
+          sensorData.charging = battery.charging;
+          document.getElementById('bat-level').textContent = sensorData.battery + '%';
+          document.getElementById('bat-charging').textContent = battery.charging ? 'Sí ⚡' : 'No';
+          badge.textContent = 'ACTIVO'; badge.className = 'sensor-badge on';
+          card.classList.add('active');
+        };
+        battery.addEventListener('levelchange', updateBat);
+        battery.addEventListener('chargingchange', updateBat);
+        updateBat();
+        addLog('🔋 Sensor de batería iniciado');
+      } catch(e) {
+        addLog('⚠ Batería: ' + e.message, 'log-err');
+      }
+    } else {
+      addLog('⚠ API de batería no disponible');
+      document.getElementById('bat-level').textContent = 'N/D';
+      document.getElementById('bat-charging').textContent = 'N/D';
+    }
+
+    // Red
+    const updateNet = () => {
+      sensorData.online = navigator.onLine;
+      document.getElementById('net-online').textContent = navigator.onLine ? 'Sí ✓' : 'No ✗';
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (conn) {
+        sensorData.netType = conn.effectiveType || conn.type || 'desconocido';
+        document.getElementById('net-type').textContent = sensorData.netType;
+      } else {
+        document.getElementById('net-type').textContent = 'N/D';
+      }
+      badge.textContent = 'ACTIVO'; badge.className = 'sensor-badge on';
+      card.classList.add('active');
+    };
+    window.addEventListener('online', updateNet);
+    window.addEventListener('offline', updateNet);
+    updateNet();
+    addLog('📶 Monitor de red iniciado');
+  }
+
+  // ══════════════════════════════════════════
+  //  INICIAR TODOS LOS SENSORES
+  // ══════════════════════════════════════════
+  function iniciarSensores() {
+    addLog('▶ Iniciando sensores…');
+    iniciarGPS();
+    iniciarMovimiento();
+    iniciarBateria();
+  }
+
+  // ══════════════════════════════════════════
+  //  TOGGLE GRABACIÓN
+  // ══════════════════════════════════════════
+  function toggleRecord() {
+    if (!recording) {
+      recording = true;
+      document.getElementById('recordBtn').classList.add('recording');
+      document.getElementById('recordLabel').textContent = 'Detener Registro';
+      addLog('⏺ Grabación iniciada — cada 5s', 'log-ok');
+      guardarEnSupabase(); // primera lectura inmediata
+      recordInterval = setInterval(guardarEnSupabase, 5000);
+    } else {
+      recording = false;
+      clearInterval(recordInterval);
+      document.getElementById('recordBtn').classList.remove('recording');
+      document.getElementById('recordLabel').textContent = 'Iniciar Registro';
+      addLog('⏹ Grabación detenida');
+    }
+  }
+</script>
+</body>
+</html>
